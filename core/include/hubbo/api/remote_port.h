@@ -15,7 +15,7 @@
 // endpoint (NVS) stays where it is today (off the RF task).
 namespace hubbo::api {
 
-// One Harmony Hub radio endpoint: what the remote talks to.
+// One remote radio endpoint: what the remote talks to.
 struct RemoteEndpoint {
     uint8_t channel = 0;   // 0..kMaxRemoteChannel
     uint64_t address = 0;  // 40-bit nRF24 address
@@ -37,7 +37,7 @@ std::string formatRemoteAddress(uint64_t address);
 enum class RadioState : uint8_t {
     NotReady,   // radio not started or not responding
     Idle,       // no endpoint known
-    Scanning,   // looking for a Hub in pairing mode
+    Scanning,   // listening for a remote in pairing mode
     Listening,  // receiving the remote on `endpoint`
 };
 const char *radioStateName(RadioState state);  // "not_ready", "idle", "scanning", "listening"
@@ -46,8 +46,8 @@ const char *radioStateName(RadioState state);  // "not_ready", "idle", "scanning
 enum class ScanState : uint8_t {
     None,      // no scan since boot
     Scanning,
-    Found,     // the endpoint was learned (and saved)
-    TimedOut,  // no Hub answered within the timeout
+    Found,     // the remote confirmed the endpoint (and saved)
+    TimedOut,  // no remote completed pairing within the timeout
     Stopped,   // cancelled (DELETE), or the radio stopped
 };
 const char *scanStateName(ScanState state);  // "idle", "scanning", "found", "timeout", "stopped"
@@ -76,7 +76,7 @@ public:
     // Listen on a known endpoint (and save it), as `radio set` does. Must
     // validate with isValidRemoteEndpoint() itself.
     virtual RemoteResult setEndpoint(const RemoteEndpoint &endpoint) = 0;
-    // Start a Hub scan (the Hub's pair button), timing out after `timeoutMs`.
+    // Open a direct remote pairing window, timing out after `timeoutMs`.
     // A found endpoint replaces the current one and is saved.
     virtual RemoteResult startScan(uint32_t timeoutMs) = 0;
     // Stop a running scan; the previous endpoint (if any) is listened to again.
@@ -96,11 +96,12 @@ public:
 
     // Simulation controls.
     void advance(uint32_t elapsedMs);             // scan timeout
-    void found(const RemoteEndpoint &endpoint);  // a Hub answered the scan
+    void found(const RemoteEndpoint &endpoint);  // a remote completed pairing
     bool ready = true;                           // false: NotReady
 
 private:
     RemoteRadioStatus status_;
+    uint32_t scanElapsedMs_ = 0;
 };
 
 }  // namespace hubbo::api

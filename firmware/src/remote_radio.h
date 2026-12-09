@@ -2,13 +2,8 @@
 
 // nRF24 link to a Harmony Companion remote.
 //
-// Hubbo listens on the radio address of an existing Harmony Hub. The address
-// is learned once by scanning while the Hub's pair button is pressed, then
-// kept in NVS (read at boot; written off the RF task, see setPersistRunner). Every received payload goes to a PayloadSink untouched; the
-// portable core (hubbo::remote::RemoteInput) does all decoding.
-//
-// Ported from Harmonizer's src/smart_hub.cpp (soaresbrun0/Harmonizer,
-// AGPL-3.0). The scan is the same handshake, made non-blocking.
+// Pairing assigns an address directly to the remote. The saved endpoint
+// is loaded at boot and normal reports are delivered to the PayloadSink.
 //
 // All methods are for the main loop only.
 
@@ -18,6 +13,7 @@
 #include "hubbo/api/remote_port.h"
 #include "hubbo/config/hub.h"
 #include "hubbo/remote/packet.h"
+#include "hubbo/remote/pairing.h"
 
 namespace hubbo::fw {
 
@@ -60,7 +56,7 @@ public:
     // starts listening if there is one. False if the radio does not respond.
     bool begin(config::RadioPower power);
 
-    // The transmit power (auto-acks and the scan's pairing writes); the LNA
+    // The transmit power for acknowledgements during pairing and use. The LNA
     // stays on. Call every pass with the saved setting: unchanged is a no-op.
     void setPower(config::RadioPower power);
     config::RadioPower power() const { return power_; }
@@ -68,19 +64,15 @@ public:
     // Call every loop iteration: drains the RX FIFO, or runs one scan step.
     void loop(uint32_t nowMs);
 
-    // Scan for a Hub (press its pair button). Interrupts listening; on
-    // success the endpoint is saved and listening resumes on it, otherwise
-    // listening resumes on the previous endpoint, if any.
+    // Open a direct pairing window. A cancelled or expired window restores
+    // the saved endpoint. Only a completed exchange replaces it.
     bool startScan(uint32_t nowMs, uint32_t timeoutMs);
     void stopScan();
 
     // Stops listening and erases the saved endpoint.
     void forgetEndpoint();
 
-    // Uses a known endpoint instead of scanning (e.g. a Hub that's gone, its
-    // channel and address noted earlier). Saved like a scanned one and
-    // listened on at once; held buttons are released first. False if the
-    // radio isn't ready or the endpoint is invalid.
+    // Restore a known endpoint, releasing any held buttons.
     bool setEndpoint(const RadioEndpoint &endpoint);
 
     api::RadioState state() const { return state_; }
@@ -96,6 +88,7 @@ public:
 private:
     void listen(const RadioEndpoint &endpoint);
     void stopListening();
+    void beginPairingAttempt();
     void scanStep(uint32_t nowMs);
     void finishScan(api::ScanState result);
     void drain();
@@ -115,9 +108,8 @@ private:
     uint32_t scanStartedMs_ = 0;
     uint32_t scanTimeoutMs_ = 0;
     uint32_t lastScanStepMs_ = 0;
-    bool scanStepPending_ = false;
+    remote::Pairing pairing_;
     uint8_t channelIndex_ = 0;
-    uint8_t pingsRemaining_ = 0;
 
     uint32_t payloadCount_ = 0;
     uint32_t lastPayloadMs_ = 0;

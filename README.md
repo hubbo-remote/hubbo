@@ -36,7 +36,7 @@ already love, and use it to control your TV, receiver, streaming boxes and light
 - An nRF24L01+ radio module, or the long-range PA+LNA version.
 - An IR emitter, if you have devices that use infrared.
 - Some female-to-female jumper wires.
-- Your Harmony Companion remote, and your old Harmony Hub for a minute to pair it.
+- A Harmony Smart Control or Companion remote.
 
 The [build guide](https://hubbo.tv/build/) has the full parts list with links, the wiring for each
 part, and every step.
@@ -52,8 +52,8 @@ part, and every step.
 3. **Open Hubbo.** Plug the hub into your network and open `http://hubbo-xxxx.local/` in a browser,
    where `xxxx` matches your hub's name (for example `hubbo-7f8d.local`), or use the address your
    router gave it. Create your username and password.
-4. **Pair your remote.** In Hubbo, start pairing, then press the pair button on your old Harmony
-   Hub. That's the last time you need it.
+4. **Pair your remote.** Choose **Pair remote** in setup or under **Settings → Remote**. Hold **Menu + Mute**
+   together for five seconds near Hubbo. When **Remote paired** appears, tap a button to check reception.
 5. **Add your devices.** Search the catalog, import a profile, or add your Home Assistant devices.
 6. **Make activities.** Pick the devices, the inputs and what each button does. Then pick up the
    remote and press Watch TV.

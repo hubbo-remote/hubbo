@@ -6,7 +6,6 @@ import { HomeAssistantSettings } from '@/components/admin/HomeAssistantForm'
 import { MqttSettings } from '@/components/admin/MqttForm'
 import { NetworkInfo } from '@/components/admin/NetworkInfo'
 import { PairRemote } from '@/components/admin/PairRemote'
-import { RemoteEndpoint } from '@/components/admin/RemoteEndpoint'
 import { ThemeToggle } from '@/components/AppShell'
 import { ErrorState } from '@/components/common'
 import { ConfigBanner } from '@/components/ConfigBanner'
@@ -90,7 +89,7 @@ export default function Setup({ onDone, start }: { onDone: () => void; start?: s
   const name = hubName ?? hub.data?.name // until it's read, Continue waits (Skip keeps the hub's own)
   const [nameTried, setNameTried] = useState(false)
   const [busy, setBusy] = useState(false)
-  // The step's unsaved edits (Remote, HA, MQTT): Continue saves them, and stays only if that fails.
+  // The step's unsaved edits (HA, MQTT): Continue saves them, and stays only if that fails.
   const pending = useRef<PendingSave | null>(null)
   const next = async () => {
     if (pending.current) {
@@ -154,7 +153,7 @@ export default function Setup({ onDone, start }: { onDone: () => void; start?: s
                   admin: <AdminStep onCreated={adminCreated} />,
                   hub: <HubStep name={name} onChange={setHubName} error={nameTried && name !== undefined ? hubNameProblem(name) : null} loadError={hub.data ? null : hub.error} retry={hub.refetch} />,
                   network: <NetworkStep />,
-                  remote: <RemoteStep />,
+                  remote: <PairRemote />,
                   ha: <IntegrationStep type="home_assistant" />,
                   mqtt: <IntegrationStep type="mqtt" />,
                   done: <DoneStep />,
@@ -254,18 +253,6 @@ function HubStep({ name, onChange, error, loadError, retry }: { name: string | u
 
 function NetworkStep() {
   return <NetworkInfo bare />
-}
-
-function RemoteStep() {
-  return (
-    <div className="grid gap-6">
-      <PairRemote />
-      <div className="grid gap-3 border-t pt-5">
-        <h3 className="text-sm font-medium">Or enter the channel and address</h3>
-        <RemoteEndpoint />
-      </div>
-    </div>
-  )
 }
 
 /** Saving connects (and shows the result); Continue saves what's typed and moves on, Skip just moves on. */

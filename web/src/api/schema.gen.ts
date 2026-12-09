@@ -1021,9 +1021,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * Listen on a known Harmony Hub endpoint
-         * @description For a remote whose Hub address is already known (e.g. from an earlier
-         *     scan or the console's `radio show`): the same validation as the
+         * Restore a known remote endpoint
+         * @description For a previously paired remote with a known channel and address. Uses
+         *     the same validation as the
          *     console's `radio set`. Channel 0-124; address up to 40 bits in hex
          *     (`0x` optional), not all zeros or ones, and its low byte not `55` or
          *     `AA`. Saved, and used at once. `409 busy` while a scan runs; `503`
@@ -1048,15 +1048,15 @@ export interface paths {
         get: operations["getRemotePairing"];
         put?: never;
         /**
-         * Scan for a Harmony Hub's radio address
-         * @description Start scanning, then press the existing Harmony Hub's pair button. Hubbo
-         *     learns the Hub's address and channel, saves them and listens as that
-         *     Hub. The scan gives up after 120 s. Poll `GET /admin/remote/pair`.
+         * Pair a Harmony remote directly with Hubbo
+         * @description Hold Menu + Mute on the remote for five seconds near Hubbo after starting
+         *     pairing. Hubbo saves the new channel and address when the remote confirms.
+         *     The window closes after 120 s. Poll `GET /admin/remote/pair`.
          *     `409 busy` if a scan is already running; `503` if the radio isn't
          *     working.
          */
         post: operations["startRemotePairing"];
-        /** Stop scanning (keeps the current pairing) */
+        /** Cancel pairing (keeps the current endpoint) */
         delete: operations["cancelRemotePairing"];
         options?: never;
         head?: never;
@@ -2756,8 +2756,8 @@ export interface components {
             window_s?: number;
         };
         /**
-         * @description The latest scan: `idle` (none since boot), `scanning`, `found` (the
-         *     new endpoint is saved and in use), `timeout` (no Hub answered in
+         * @description The latest pairing attempt: `idle` (none since boot), `scanning`, `found` (the
+         *     new endpoint is saved and in use), `timeout` (no remote completed pairing in
          *     120 s) or `stopped` (cancelled). `paired`: an endpoint is known.
          */
         RemotePairStatus: {

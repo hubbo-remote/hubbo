@@ -1860,7 +1860,7 @@ def ha_unlink_flow(c):
 
 
 def remote_flow(c):
-    """The remote endpoint (the console's `radio set` rule) and the Hub scan."""
+    """The remote endpoint (the console's `radio set` rule) and direct remote pairing."""
     c.call("getRemoteConfig", "GET", "/admin/remote", expect=200)
     for bad in ({"channel": 125, "address": "AB12CD34EF"}, {"channel": 5, "address": "0000000000"},
                 {"channel": 5, "address": "12345678AA"}, {"channel": 5, "address": "nothex"},
