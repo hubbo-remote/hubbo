@@ -3,6 +3,7 @@
 #include "remote_radio.h"
 
 #include <Arduino.h>
+#include <esp_random.h>
 #include <Preferences.h>
 #include <RF24.h>
 #include <SPI.h>
@@ -15,19 +16,10 @@ namespace hubbo::fw {
 
 namespace {
 
-// Harmony Hub pairing handshake, unchanged from Harmonizer.
-constexpr uint64_t kPairingAddress = 0xBB0ADCA575;
-constexpr uint8_t kHubChannels[] = {5, 8, 14, 17, 32, 35, 41, 44, 62, 65, 71, 74};
-constexpr size_t kHubChannelCount = sizeof(kHubChannels) / sizeof(kHubChannels[0]);
-const uint8_t kPairMessage[22] = {242, 95, 1, 225, 154, 157, 218, 83, 40, 64, 30,
-                                  4,   2,  7, 12,  0,   0,   0,   0,  0,  102, 100};
-const uint8_t kPingMessage[5] = {242, 64, 1, 225, 236};
-constexpr uint8_t kPingsPerPair = 10;
-// Harmonizer waited 100 ms after each write before reading the ACK payload.
-constexpr uint32_t kScanStepMs = 100;
-constexpr uint8_t kHubReplyLength = 22;
-
+// Abandon a partial exchange after silence and resume channel discovery.
+constexpr uint32_t kPairingSilenceMs = 2000;
 constexpr const char *kPrefsNamespace = "hubbo-radio";
+constexpr const char *kPrefsEndpoint = "endpoint";
 constexpr const char *kPrefsChannel = "channel";
 constexpr const char *kPrefsAddress = "address";
 
@@ -39,8 +31,13 @@ bool loadEndpoint(RadioEndpoint *out) {
         return false;  // namespace doesn't exist yet
     }
     RadioEndpoint endpoint;
-    endpoint.channel = prefs.getUChar(kPrefsChannel, 0xFF);
-    endpoint.address = prefs.getULong64(kPrefsAddress, 0);
+    if (prefs.isKey(kPrefsEndpoint)) {
+        const uint64_t packed = prefs.getULong64(kPrefsEndpoint);
+        endpoint = {static_cast<uint8_t>(packed >> 40), packed & 0xFFFFFFFFFFULL};
+    } else {
+        endpoint.channel = prefs.getUChar(kPrefsChannel, 0xFF);
+        endpoint.address = prefs.getULong64(kPrefsAddress, 0);
+    }
     prefs.end();
     if (!endpoint.isValid()) {
         return false;
@@ -52,8 +49,8 @@ bool loadEndpoint(RadioEndpoint *out) {
 void saveEndpoint(const RadioEndpoint &endpoint) {
     Preferences prefs;
     prefs.begin(kPrefsNamespace, false);
-    prefs.putUChar(kPrefsChannel, endpoint.channel);
-    prefs.putULong64(kPrefsAddress, endpoint.address);
+    const uint64_t packed = (static_cast<uint64_t>(endpoint.channel) << 40) | endpoint.address;
+    if (!prefs.putULong64(kPrefsEndpoint, packed)) con.println("radio: failed to save paired endpoint");
     prefs.end();
 }
 
@@ -95,7 +92,7 @@ uint32_t RemoteRadio::scanRemainingMs(uint32_t nowMs) const {
 }
 
 uint8_t RemoteRadio::scanChannel() const {
-    return kHubChannels[channelIndex_];
+    return remote::kPairingChannels[channelIndex_];
 }
 
 bool RemoteRadio::begin(config::RadioPower power) {
@@ -121,7 +118,7 @@ bool RemoteRadio::begin(config::RadioPower power) {
     if (loadEndpoint(&saved)) {
         listen(saved);
     } else {
-        con.println("radio: no Hub endpoint saved; send `scan` and press the Hub's pair button");
+        con.println("radio: no endpoint saved. Send `pair`, then hold Menu + Mute on the remote");
     }
     return true;
 }
@@ -151,7 +148,7 @@ void RemoteRadio::setPower(config::RadioPower power) {
         return;
     }
     // W_REGISTER is for standby only (datasheet): drop out of RX around it.
-    const bool listening = state_ == api::RadioState::Listening;
+    const bool listening = state_ == api::RadioState::Listening || state_ == api::RadioState::Scanning;
     if (listening) {
         radio.ce(LOW);
     }
@@ -179,6 +176,7 @@ void RemoteRadio::listen(const RadioEndpoint &endpoint) {
 
 void RemoteRadio::stopListening() {
     radio.stopListening();
+    for (uint8_t pipe = 0; pipe < 3; ++pipe) radio.closeReadingPipe(pipe);
     radio.flush_rx();
     state_ = api::RadioState::Idle;
     sink_.onListeningStopped();
@@ -228,7 +226,7 @@ void RemoteRadio::forgetEndpoint() {
     if (state_ != api::RadioState::NotReady) {
         persist(endpoint_, true);
     }
-    con.println("radio: Hub endpoint forgotten");
+    con.println("radio: remote endpoint forgotten");
 }
 
 bool RemoteRadio::setEndpoint(const RadioEndpoint &endpoint) {
@@ -246,99 +244,106 @@ bool RemoteRadio::setEndpoint(const RadioEndpoint &endpoint) {
     return true;
 }
 
-// --- Scanning --------------------------------------------------------------
+// --- Direct pairing --------------------------------------------------------
+
+void RemoteRadio::beginPairingAttempt() {
+    // Use a fresh prefix even when restarting after a partial exchange.
+    uint32_t prefix;
+    do {
+        prefix = esp_random();
+    } while (prefix == (endpoint_.address >> 8) || prefix == (pairing_.address() >> 8) ||
+             prefix == (remote::kPairingAddress >> 8));
+    pairing_ = remote::Pairing((static_cast<uint64_t>(prefix) << 8) | 0x31, esp_random());
+    radio.flush_rx();
+    radio.flush_tx();
+    radio.setChannel(scanChannel());
+    radio.openReadingPipe(0, remote::kPairingAddress);
+    radio.openReadingPipe(1, pairing_.address());
+    radio.openReadingPipe(2, pairing_.address() & 0xFFFFFFFF00ULL);
+    radio.startListening();
+}
 
 bool RemoteRadio::startScan(uint32_t nowMs, uint32_t timeoutMs) {
-    if (state_ == api::RadioState::NotReady || state_ == api::RadioState::Scanning) {
-        return false;
-    }
-    if (state_ == api::RadioState::Listening) {
-        stopListening();  // leaves the radio in TX mode, as begin() does
-    }
-    radio.flush_tx();
-    radio.openWritingPipe(kPairingAddress);
+    if (state_ == api::RadioState::NotReady || state_ == api::RadioState::Scanning) return false;
+    if (state_ == api::RadioState::Listening) stopListening();
     channelIndex_ = 0;
-    pingsRemaining_ = 0;
-    scanStepPending_ = false;
-    scanStartedMs_ = nowMs;
+    scanStartedMs_ = lastScanStepMs_ = nowMs;
     scanTimeoutMs_ = timeoutMs;
-    lastScanStepMs_ = nowMs - kScanStepMs;
+    beginPairingAttempt();
     state_ = api::RadioState::Scanning;
-    con.println("radio: scanning for a Harmony Hub; press its pair button");
+    con.println("radio: pairing open. Hold Menu + Mute on the remote for five seconds");
     return true;
 }
 
 void RemoteRadio::stopScan() {
-    if (state_ == api::RadioState::Scanning) {
-        finishScan(api::ScanState::Stopped);
-    }
+    if (state_ == api::RadioState::Scanning) finishScan(api::ScanState::Stopped);
 }
 
 void RemoteRadio::finishScan(api::ScanState result) {
-    lastScanResult_ = result;
+    radio.stopListening();
+    for (uint8_t pipe = 0; pipe < 3; ++pipe) radio.closeReadingPipe(pipe);
+    radio.flush_rx();
+    radio.flush_tx();
     state_ = api::RadioState::Idle;
-    switch (result) {
-        case api::ScanState::TimedOut: con.println("radio: scan timed out, no Hub found"); break;
-        case api::ScanState::Stopped: con.println("radio: scan stopped"); break;
-        default: break;
+    lastScanResult_ = result;
+    if (result == api::ScanState::Found) {
+        endpoint_ = {scanChannel(), pairing_.address()};
+        persist(endpoint_, false);
+        con.println("radio: remote paired");
+    } else {
+        con.println(result == api::ScanState::Stopped ? "radio: pairing stopped" : "radio: pairing timed out");
     }
-    if (endpoint_.isValid()) {
-        listen(endpoint_);
-    }
+    if (endpoint_.isValid()) listen(endpoint_);
 }
 
-// One step of Harmonizer's scan loop per kScanStepMs: read the ACK payload
-// answering the previous write, then write the next pair/ping message.
-// radio.write() blocks for its auto-retries: up to ~25 ms when nothing
-// acknowledges (RF24 default 15 retries x 1.5 ms). Scanning is a one-off setup step.
 void RemoteRadio::scanStep(uint32_t nowMs) {
-    if (nowMs - lastScanStepMs_ < kScanStepMs) {
-        return;
-    }
-    lastScanStepMs_ = nowMs;
-
-    if (scanStepPending_ && radio.isAckPayloadAvailable()) {
-        uint8_t reply[32];
-        const uint8_t length = radio.getDynamicPayloadSize();
-        if (length > 0 && length <= sizeof(reply)) {
-            radio.read(reply, length);
-        }
-        if (length == kHubReplyLength) {
-            RadioEndpoint found;
-            found.channel = kHubChannels[channelIndex_];
-            found.address = static_cast<uint64_t>(reply[3]) << 32 |
-                            static_cast<uint64_t>(reply[4]) << 24 |
-                            static_cast<uint64_t>(reply[5]) << 16 |
-                            static_cast<uint64_t>(reply[6]) << 8 |
-                            static_cast<uint64_t>(static_cast<uint8_t>(reply[7] - 1));
-            if (found.isValid()) {
-                con.println("radio: found Harmony Hub");
-                endpoint_ = found;
-                persist(found, false);
-                finishScan(api::ScanState::Found);
-                return;
-            }
-            con.println("radio: Hub reply had an invalid address, still scanning");
-        }
-    }
-
     if (nowMs - scanStartedMs_ >= scanTimeoutMs_) {
         finishScan(api::ScanState::TimedOut);
         return;
     }
 
-    if (pingsRemaining_ == 0) {
-        radio.setChannel(kHubChannels[channelIndex_]);
-        if (radio.write(kPairMessage, sizeof(kPairMessage))) {
-            pingsRemaining_ = kPingsPerPair;
-        } else {
-            channelIndex_ = static_cast<uint8_t>((channelIndex_ + 1) % kHubChannelCount);
+    uint8_t pipe;
+    while (radio.available(&pipe)) {
+        uint8_t bytes[32];
+        const uint8_t length = radio.getDynamicPayloadSize();
+        if (!length || length > sizeof(bytes)) continue;
+        radio.read(bytes, length);
+        const uint32_t readUs = micros();
+        // Advance only if hardware actually queued the reply for the next poll.
+        auto next = pairing_;
+        remote::PairReply reply;
+        using Action = remote::Pairing::Action;
+        const auto action = next.receive(pipe, bytes, length, reply);
+        if (action == Action::Reply) {
+            radio.flush_tx();  // replace any uncollected retry
+            if (radio.writeAckPayload(pipe, reply.bytes, reply.length)) {
+                pairing_ = next;
+                lastScanStepMs_ = nowMs;
+            }
+        } else if (action == Action::Complete || action == Action::Button) {
+            const auto signal = readSignal();
+            finishScan(api::ScanState::Found);
+            if (action == Action::Button) {
+                ++payloadCount_;
+                lastPayloadMs_ = nowMs;
+                sink_.onRadioPayload(bytes, length, 2, readUs, signal);  // endpoint is normal pipe 2
+            }
+            return;
         }
-    } else {
-        radio.write(kPingMessage, sizeof(kPingMessage));
-        pingsRemaining_--;
     }
-    scanStepPending_ = true;
+
+    const uint32_t dwell = pairing_.active() ? kPairingSilenceMs : remote::kPairingDwellMs;
+    if (nowMs - lastScanStepMs_ < dwell) return;
+    lastScanStepMs_ = nowMs;
+    channelIndex_ = (channelIndex_ + 1) % sizeof(remote::kPairingChannels);
+    if (pairing_.active()) {
+        radio.stopListening();
+        beginPairingAttempt();
+    } else {
+        radio.ce(LOW);
+        radio.setChannel(scanChannel());
+        radio.ce(HIGH);
+    }
 }
 
 }  // namespace hubbo::fw

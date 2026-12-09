@@ -1070,7 +1070,7 @@ fx("admin/register_device.request.json", "registerDevice", "request", {
 fx("admin/update_device.request.json", "updateDevice", "request", {"name": "Living Room Sonos", "revision": 3})
 fx("admin/remote_pair.scanning.json", "startRemotePairing", "202",
    {"state": "scanning", "paired": True, "remaining_s": 60,
-    "message": "Press the pair button on the Harmony Hub"})
+    "message": "Hold Menu + Mute on the remote for five seconds"})
 fx("admin/remote_pair.found.json", "getRemotePairing", "200",
    {"state": "found", "paired": True, "channel": 74})
 fx("admin/remote.json", "getRemoteConfig", "200",

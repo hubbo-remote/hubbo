@@ -93,7 +93,7 @@ export interface MockOptions {
   requireAuth?: boolean
   /** How long an HA discovery runs. Default 1.5 s; e2e uses 0. */
   discoverDelayMs?: number
-  /** How long a remote-pairing scan takes to "find" the Hub. Default 6 s; e2e uses 0. */
+  /** How long a remote-pairing scan takes to pair a remote. Default 6 s; e2e uses 0. */
   pairDelayMs?: number
   /** Hub ms a firmware update or factory reset moves per real ms. Default 1/3 (a 6 s write); e2e uses 0, so only `advance` moves it, like hub-sim. */
   timeScale?: number
@@ -118,7 +118,7 @@ export type ResetFlags = Pick<MockOptions, 'firstRun' | 'requireAuth'> & {
   discoverTruncated?: number
   /** HA discovery ends `failed` instead of `done`. */
   discoverFails?: boolean
-  /** A remote scan never hears a Hub: it runs out its 120 s and ends `timeout`. */
+  /** A remote scan never completes: it runs out its 120 s and ends `timeout`. */
   scanNeverFinds?: boolean
   /** The credentials store couldn't be read (or held damaged credentials) at boot. */
   authState?: 'unavailable'
@@ -258,7 +258,7 @@ export function createMock(opts: MockOptions = {}) {
   let password: string
   let sessions: Set<string>
   let pairing: RemotePairStatus & { startedAt?: number }
-  /** The Hub endpoint the radio listens on (GET /admin/remote). */
+  /** The remote endpoint the radio listens on (GET /admin/remote). */
   let endpoint: RemoteEndpoint | null
   /** Simulated HA client state (POST /__mock/ha); cleared when its settings change, like the real client. */
   let haOverride: IntegrationState | null
@@ -492,8 +492,8 @@ export function createMock(opts: MockOptions = {}) {
       const ms = Date.now() - (pairing.startedAt ?? 0)
       if (!mode.scanNeverFinds && ms >= (opts.pairDelayMs ?? 6000)) {
         endpoint = { channel: 74, address: db.remote.endpoint?.address ?? 'FC5C97550F' }
-        pairing = { state: 'found', paired: true, channel: 74, message: 'Learned the Hub address. Press a remote button to confirm.' }
-      } else if (ms >= REMOTE_SCAN_TIMEOUT_S * 1000) pairing = { state: 'timeout', paired: !!endpoint, ...(endpoint ? { channel: endpoint.channel } : {}), message: `No Hub answered in ${REMOTE_SCAN_TIMEOUT_S} s` }
+        pairing = { state: 'found', paired: true, channel: 74, message: 'Remote paired. Press a button to check reception.' }
+      } else if (ms >= REMOTE_SCAN_TIMEOUT_S * 1000) pairing = { state: 'timeout', paired: !!endpoint, ...(endpoint ? { channel: endpoint.channel } : {}), message: `Pairing timed out after ${REMOTE_SCAN_TIMEOUT_S} s` }
       else pairing.remaining_s = Math.max(0, REMOTE_SCAN_TIMEOUT_S - Math.floor(ms / 1000))
     }
     const { startedAt: _s, ...rest } = pairing
@@ -1400,7 +1400,7 @@ export function createMock(opts: MockOptions = {}) {
     ['GET', /^\/admin\/remote\/pair$/, 'admin', () => ok(pairStatus())],
     ['POST', /^\/admin\/remote\/pair$/, 'admin', () => {
       if (pairStatus().state === 'scanning') return err(409, 'busy', 'A scan is already running')
-      pairing = { state: 'scanning', paired: !!endpoint, remaining_s: REMOTE_SCAN_TIMEOUT_S, channel: 0, message: 'Press the pair button on the Harmony Hub', startedAt: Date.now() }
+      pairing = { state: 'scanning', paired: !!endpoint, remaining_s: REMOTE_SCAN_TIMEOUT_S, channel: 5, message: 'Hold Menu + Mute on the remote for five seconds', startedAt: Date.now() }
       return ok(pairStatus(), 202)
     }],
     ['DELETE', /^\/admin\/remote\/pair$/, 'admin', () => {
@@ -1664,7 +1664,7 @@ export function createMock(opts: MockOptions = {}) {
       return ok({ fail: fwFail, ready: fwReady, revert: fwRevert })
     }],
     ['POST', /^\/__mock\/reset$/, 'public', (req) => (reset((req.body ?? {}) as ResetFlags), ok())],
-    // Like hub-sim's /sim/radio/found and /sim/advance: a Hub answers the scan; time moves on.
+    // Like hub-sim's /sim/radio/found and /sim/advance: the remote completes pairing; time moves on.
     ['POST', /^\/__mock\/radio\/found$/, 'public', (req) => {
       const channel = Number(req.query.get('channel'))
       const address = req.query.get('address')?.toUpperCase() ?? ''

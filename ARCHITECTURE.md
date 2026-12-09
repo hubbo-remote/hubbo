@@ -181,9 +181,9 @@ by hand, through the same install path ([firmware-updates.md](docs/design/firmwa
 
 - **Waveshare ESP32-S3-ETH:** dual core, 16 MB flash, 8 MB PSRAM, W5500 Ethernet with optional
   PoE. ESP32-S3 Bluetooth is BLE only.
-- **Radio:** an nRF24L01+ (or a PA+LNA module) on its own SPI bus. Hubbo listens on the address
-  of an existing Harmony Hub, learned once at setup while the Hub's pair button is pressed. Pairing
-  a remote with no Hub at all isn't supported.
+- **Radio:** an nRF24L01+ (or a PA+LNA module) on its own SPI bus. During a pairing window, Hubbo listens on the shared
+  pairing address across 12 channels. Menu + Mute starts the exchange on the remote. Hubbo
+  offers a fresh address and saves it with the channel once the remote confirms.
 - **IR emitter** on GPIO 1. Wiring for all parts: `firmware/README.md` and the
   [build guide](https://hubbo.tv/build/).
 - **Tasks:** core 1 runs only the radio and engine loop. HTTP, network, Bluetooth, HA, MQTT, IR

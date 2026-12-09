@@ -201,8 +201,8 @@ export async function removeHaEntity(page: Page, entityId: string, renamedTo?: s
   await discoverHa(page)
 }
 
-/** A Hub answers the running remote scan (hub-sim: /sim/radio/found). */
-export const hubAnswersScan = (page: Page, channel: number, address: string) => control(page, `radio/found?channel=${channel}&address=${address}`)
+/** A remote completes pairing (hub-sim: /sim/radio/found). */
+export const remoteCompletesPairing = (page: Page, channel: number, address: string) => control(page, `radio/found?channel=${channel}&address=${address}`)
 
 /** Move the hub's clock forward (scan timeouts). */
 export const advance = (page: Page, ms: number) => control(page, `advance?ms=${ms}`)

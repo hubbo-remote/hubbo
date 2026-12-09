@@ -13,6 +13,7 @@ hubbo::api::RemoteRadioStatus RemoteRuntime::status() const {
         copy.radio = RadioState::Scanning;
         copy.scan = ScanState::Scanning;
         copy.scanRemainingMs = requestTimeoutMs_;
+        copy.scanChannel = remote::kPairingChannels[0];
     }
     portEXIT_CRITICAL(&lock_);
     return copy;

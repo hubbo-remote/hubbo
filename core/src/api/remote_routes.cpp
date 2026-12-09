@@ -46,7 +46,7 @@ void sendRemoteResult(http::Response &out, RemoteResult result) {
                               "Not a usable endpoint: channel 0-124, a 40-bit address that isn't all zeros or "
                               "ones, low byte not 55 or AA");
         case RemoteResult::NotReady: return sendError(out, 503, "integration_unavailable", "The remote radio isn't working");
-        case RemoteResult::Busy: return sendError(out, 409, "busy", "A Hub scan is running; cancel it first");
+        case RemoteResult::Busy: return sendError(out, 409, "busy", "Remote radio is busy. Finish or cancel pairing first.");
     }
 }
 

@@ -15,7 +15,7 @@ import { PressCheck } from './PressCheck'
 
 const useRemote = () => useQuery('remote', () => api.remote(), { pollMs: 5000 })
 
-/** The Hub endpoint Hubbo listens on, prefilled with the stored one. The radio's state shows only when it's broken. */
+/** The remote endpoint Hubbo listens on, prefilled with the stored one. The radio's state shows only when it's broken. */
 export function RemoteEndpoint() {
   const remote = useRemote()
   if (remote.error) return <ErrorState error={remote.error} retry={remote.refetch} />
@@ -90,7 +90,7 @@ function EndpointForm({ current }: { current: RemoteConfig }) {
           </Field>
         </div>
         {error && !error.details.some((d) => d.path === '/channel' || d.path === '/address') && <ErrorState error={error} />}
-        {scanning && <Alert variant="info">Stop the scan to enter these by hand.</Alert>}
+        {scanning && <Alert variant="info">Cancel pairing to edit the channel and address.</Alert>}
         {savedAt !== null && current.endpoint && (
           <>
             <Alert variant="success">Saved.</Alert>

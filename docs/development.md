@@ -55,7 +55,7 @@ fails with `#error`.
 
 ### Firmware bring-up
 
-See `firmware/README.md` for the serial console (`status`, `scan`, `pair`, `lat`, `raw`, ...), the
+See `firmware/README.md` for the serial console (`status`, `pair`, `lat`, `raw`, ...), the
 latency method and the hardware checklist. Network flashing: `bin/hubbo ota <board ip>` builds the
 dev firmware and uploads it, reading the OTA password from `~/.config/hubbo/ota-password` (mode 600;
 it is never printed). Point it only at your own dev board, never at a hub in daily use. Firmware builds (`fw`, `ota`) hold a lock, so only one runs at a time.

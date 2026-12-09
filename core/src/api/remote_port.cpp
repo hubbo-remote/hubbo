@@ -2,6 +2,8 @@
 
 #include <cstdio>
 
+#include "hubbo/remote/pairing.h"
+
 namespace hubbo::api {
 
 bool parseRemoteAddress(std::string_view text, uint64_t *address) {
@@ -77,7 +79,8 @@ RemoteResult SimulatedRemote::startScan(uint32_t timeoutMs) {
     status_.radio = RadioState::Scanning;
     status_.scan = ScanState::Scanning;
     status_.scanRemainingMs = timeoutMs;
-    status_.scanChannel = 0;
+    scanElapsedMs_ = 0;
+    status_.scanChannel = remote::kPairingChannels[0];
     return RemoteResult::Accepted;
 }
 
@@ -90,8 +93,9 @@ void SimulatedRemote::stopScan() {
 
 void SimulatedRemote::advance(uint32_t elapsedMs) {
     if (status_.radio != RadioState::Scanning) return;
-    status_.scanChannel = static_cast<uint8_t>((status_.scanChannel + elapsedMs / 100) % (kMaxRemoteChannel + 1));
     if (elapsedMs < status_.scanRemainingMs) {
+        scanElapsedMs_ += elapsedMs;
+        status_.scanChannel = remote::kPairingChannels[(scanElapsedMs_ / remote::kPairingDwellMs) % sizeof(remote::kPairingChannels)];
         status_.scanRemainingMs -= elapsedMs;
         return;
     }

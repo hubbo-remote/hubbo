@@ -38,10 +38,10 @@ void printHelp() {
     con.print(
         "commands (activities and devices are driven through the API):\n"
         "  status                 radio / engine / eth / ble / memory / latency\n"
-        "  scan [seconds]         learn a Harmony Hub (press its pair button)\n"
-        "  scan stop              stop scanning\n"
-        "  radio set <ch> <addr>  use a known Hub endpoint instead of scanning (ch 0-124, hex addr)\n"
-        "  radio forget           erase the saved Hub endpoint\n"
+        "  pair [seconds]         hold Menu + Mute on the remote for five seconds\n"
+        "  pair stop              cancel remote pairing\n"
+        "  radio set <ch> <addr>  use a known remote endpoint (ch 0-124, hex addr)\n"
+        "  radio forget           erase the saved remote endpoint\n"
         "  ble pair <device_id>   open a pairing window for that Bluetooth device\n"
         "  ble cancel <device_id> close it (its old host, if any, stays)\n"
         "  ble forget <device_id> delete that device's bond\n"
@@ -232,11 +232,11 @@ void run(char *line) {
         printHelp();
     } else if (is(cmd, "status")) {
         printStatus();
-    } else if (is(cmd, "scan") && is(arg1, "stop")) {
+    } else if ((is(cmd, "pair") || is(cmd, "scan")) && is(arg1, "stop")) {
         b.radio.stopScan();
-    } else if (is(cmd, "scan")) {
+    } else if (is(cmd, "pair") || is(cmd, "scan")) {
         if (!b.radio.startScan(nowMs, seconds(hubbo::api::kRemoteScanTimeoutMs))) {
-            con.println("radio: can't scan now (not ready or already scanning)");
+            con.println("radio: can't start pairing (not ready or already pairing)");
         }
     } else if (is(cmd, "radio") && is(arg1, "set")) {
         // radio set <channel 0-124, decimal> <40-bit address, hex, 0x optional>

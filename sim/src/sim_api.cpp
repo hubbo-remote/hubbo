@@ -145,7 +145,7 @@ SimApi::SimApi(ScenarioRunner &runner, bool authEnabled, auth::Credentials &cred
         out.json(200, "{}");
     });
 
-    // The remote radio's pair scan: a Hub answers (?channel=N&address=HEX).
+    // The remote radio's pairing window: the remote confirms (?channel=N&address=HEX).
     host(Method::Post, "/sim/radio/found", [this](auto &r, auto &, auto &out) {
         api::RemoteEndpoint endpoint;
         if (!parseEndpoint(r, &endpoint)) {

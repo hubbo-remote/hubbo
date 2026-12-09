@@ -1,7 +1,7 @@
 # Hubbo firmware
 
 PlatformIO project for the Waveshare ESP32-S3-ETH (16 MB flash, 8 MB OPI PSRAM, W5500 Ethernet,
-PoE). It receives the Harmony Companion remote over an nRF24 and runs the portable core:
+PoE). It receives Harmony Smart Control and Companion remotes over an nRF24 and runs the portable core:
 `RemoteInput` → `Engine` → adapters (Bluetooth HID, IR, Home Assistant, MQTT). The `/api/v1`
 handlers and the embedded web admin are served over Ethernet by `esp_http_server`.
 
@@ -28,7 +28,7 @@ embedded, so `bin/hubbo fw run` builds the web admin first when it's stale.
 |---|---|
 | `src/main.cpp` | Wiring, boot and the main loop only. |
 | `src/board.h` | Pins and SPI hosts for the Waveshare ESP32-S3-ETH. The only board. |
-| `src/remote_radio.*` | nRF24: Hub scan (learns channel + address), listener, endpoint in NVS. Payloads go to a `PayloadSink` unchanged. |
+| `src/remote_radio.*` | nRF24: direct Menu + Mute pairing, listener, endpoint in NVS. Payloads go to a `PayloadSink` unchanged. |
 | `src/remote_runtime.*` | `api::RemotePort`: httpd's view of the radio (a copy the loop refreshes) and a one-slot mailbox the loop takes. |
 | `src/ethernet_link.*` | W5500 Ethernet with DHCP, non-blocking; logs link changes. |
 | `src/ble_hid.*` | NimBLE HID keyboard + consumer control for up to 4 hosts, one per Bluetooth device. The core's per-device `HidTransport`: host table, connect whitelist, pairing window, forget. No key state (`BleHidAdapter` owns it). |
@@ -133,7 +133,7 @@ can't send large frames once it runs low. Every `mem:` line warns under 20 KB in
 | Where | What |
 |---|---|
 | LittleFS `/fs` (`spiffs` partition, 0xC90000, 3.4 MB) | Core's record store (`docs/design/persistence-and-contracts.md`): config, active activity and hub state, each as two CRC'd slots. A save writes the older slot, fsyncs and reads it back before it's acknowledged; a load takes the newest intact slot. Written only on httpd. Unmounted means Unavailable: config is `storage_unavailable` and edits fail. |
-| NVS `hubbo-radio` | The Hub endpoint: `channel` (u8), `address` (u64). |
+| NVS `hubbo-radio` | Paired endpoint in `endpoint` (u64, channel above the 40-bit address). Older `channel` and `address` entries are also read. |
 | NVS `hubbo-fs` | `format_req`: `fs format` asked for a format at the next boot. |
 | NVS `hubbo-secret` | `auth::SecretStore`: admin record, API tokens, the HA token. Plain NVS (no NVS encryption): a flash dump shows the password hash and token hashes, not the plaintext. |
 | NVS `nimble_bond` | NimBLE's bonds, up to 5 (4 hosts plus a re-pair's new bond). A full store refuses, never evicts. |
@@ -249,7 +249,7 @@ with no serial attached:
 | `status` | Radio, engine, Ethernet + HTTP, BLE, memory, latency. |
 | `mem` | Memory, then filesystem usage (printed by httpd). |
 | `tasks` | Each task's core, priority and CPU share. |
-| `scan [seconds]` / `scan stop` | Learn a Harmony Hub's endpoint (default 120 s; press the Hub's pair button). Saved to NVS. |
+| `pair [seconds]` / `pair stop` | Open or cancel direct pairing (default 120 s). Hold Menu + Mute on the remote for five seconds. Hubbo saves the confirmed endpoint. |
 | `radio set <channel> <address>` | Use a known endpoint instead: channel 0–124 (decimal), 40-bit address (hex, `0x` optional). |
 | `radio forget` | Erase the saved endpoint. |
 | `ble pair <device_id>` / `ble cancel <device_id>` | A 120 s pairing window for that Bluetooth device. Its old host stays until a new bond completes. |

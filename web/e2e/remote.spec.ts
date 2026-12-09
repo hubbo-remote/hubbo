@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
-import { advance, api, control, expect, hubAnswersScan, open, SIM_URL, test } from './hub.ts'
+import { advance, api, control, expect, remoteCompletesPairing, open, SIM_URL, test } from './hub.ts'
 
-// On hub-sim a scan never finds a Hub by itself (only /sim/radio/found answers it);
+// On hub-sim a remote completes pairing only on request (only /sim/radio/found answers it);
 // on the mock this flag does the same.
 test.use({ reset: { scanNeverFinds: true } })
 // A reset doesn't stop a scan on hub-sim (sim time stands still), so make sure none is left running.
@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => void (await api(page).del('/admin/remote/pai
 
 const channel = (page: Page) => page.getByLabel('Channel', { exact: true })
 const address = (page: Page) => page.getByLabel('Address', { exact: true })
-const scanButton = (page: Page) => page.getByRole('button', { name: /^(Scan|Pair again)$/ })
+const pairButton = (page: Page) => page.getByRole('button', { name: /^(Pair remote|Pair again)$/ })
 const pressCheck = (page: Page) => page.getByTestId('press-check')
 
 /** A remote button press reaching the hub, once the press check has its baseline read. */
@@ -54,28 +54,28 @@ test('remote endpoint: shows the current one; manual entry is validated and take
   await expect(page.getByLabel('Address', { exact: true })).toHaveValue('A1:B2:C3:D4:E5')
 })
 
-test('scan from Hub: progress toward the 120 s timeout; cancel keeps the pairing; it survives a reload', async ({ page }) => {
+test('direct pairing: progress toward the 120 s timeout; cancel keeps the pairing; it survives a reload', async ({ page }) => {
   await open(page, '/settings/remote')
-  await scanButton(page).click()
-  const bar = page.getByRole('progressbar', { name: 'Scan progress' })
+  await pairButton(page).click()
+  const bar = page.getByRole('progressbar', { name: 'Pairing progress' })
   await expect(bar).toBeVisible()
   await expect(bar).toHaveAttribute('aria-valuemax', '120')
-  await expect(page.getByText(/Scanning… 1[12]\d s/)).toBeVisible()
+  await expect(page.getByText(/Pairing… 1[12]\d s/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled() // locked while scanning
 
   await page.reload() // the scan keeps running on the hub; the page picks it up
   await expect(bar).toBeVisible()
 
   await page.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByText('Scan stopped')).toBeVisible()
+  await expect(page.getByText('Pairing stopped')).toBeVisible()
   await expect(bar).toBeHidden()
 })
 
-test('scan from Hub: a Hub answers; its endpoint is shown and used', async ({ page }) => {
+test('direct pairing: the remote confirms; its endpoint is shown and used', async ({ page }) => {
   await open(page, '/settings/remote')
-  await scanButton(page).click()
-  await expect(page.getByRole('progressbar', { name: 'Scan progress' })).toBeVisible()
-  await hubAnswersScan(page, 33, '5A5B5C5D5E')
+  await pairButton(page).click()
+  await expect(page.getByRole('progressbar', { name: 'Pairing progress' })).toBeVisible()
+  await remoteCompletesPairing(page, 33, '5A5B5C5D5E')
   await expect(page.getByText('Remote paired')).toBeVisible()
   await expect(channel(page)).toHaveValue('33')
   await expect(address(page)).toHaveValue('5A:5B:5C:5D:5E')
@@ -83,11 +83,11 @@ test('scan from Hub: a Hub answers; its endpoint is shown and used', async ({ pa
   await expect(pressCheck(page)).toContainText(/\w+ (pressed|released|held)/)
 })
 
-test('scan from Hub: no Hub in 120 s is a clear timeout', async ({ page }) => {
+test('direct pairing: no remote in 120 s is a clear timeout', async ({ page }) => {
   await open(page, '/settings/remote')
-  await scanButton(page).click()
-  await expect(page.getByRole('progressbar', { name: 'Scan progress' })).toBeVisible()
+  await pairButton(page).click()
+  await expect(page.getByRole('progressbar', { name: 'Pairing progress' })).toBeVisible()
   await advance(page, 121_000)
-  await expect(page.getByText('No Hub found')).toBeVisible()
-  await expect(page.getByText('Press the Hub’s pair button')).toBeVisible()
+  await expect(page.getByText('Pairing timed out')).toBeVisible()
+  await expect(page.getByText('Bring the remote close to Hubbo and try again.')).toBeVisible()
 })
